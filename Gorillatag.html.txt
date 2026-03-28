@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gorilla Tag Fan VR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body { margin: 0; overflow: hidden; }
+  #info {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: white;
+    font-family: Arial;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<div id="info">Drag to swing arms | Climb trees | VR ready</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/examples/jsm/webxr/VRButton.js"></script>
+<script>
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+let renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+
+let player = new THREE.Object3D();
+scene.add(player);
+player.add(camera);
+camera.position.y = 1.6;
+
+// Lighting
+let light = new THREE.HemisphereLight(0xffffff, 0x444444);
+scene.add(light);
+
+// Ground
+let ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(100,100),
+  new THREE.MeshStandardMaterial({color:0x228B22})
+);
+ground.rotation.x = -Math.PI/2;
+scene.add(ground);
+
+// Trees (climbables)
+let climbables = [];
+for(let i=0;i<15;i++){
+  let tree = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5,0.5,5,8),
+    new THREE.MeshStandardMaterial({color:0x8B4513})
+  );
+  tree.position.set(Math.random()*40-20,2.5,Math.random()*40-20);
+  scene.add(tree);
+  climbables.push(tree);
+}
+
+// Arms
+let leftArm = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshBasicMaterial({color:0xff0000}));
+let rightArm = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshBasicMaterial({color:0x0000ff}));
+scene.add(leftArm);
+scene.add(rightArm);
+
+let velocity = new THREE.Vector3();
+let prevTouch = null;
+
+// Touch drag = swing arms
+document.addEventListener("touchmove",(e)=>{
+  let touch = e.touches[0];
+  if(prevTouch){
+    let dx = touch.clientX - prevTouch.x;
+    let dy = touch.clientY - prevTouch.y;
+    let force = new THREE.Vector3(-dx*0.002, dy*0.002, -dy*0.002);
+    velocity.add(force);
+  }
+  prevTouch = {x:touch.clientX, y:touch.clientY};
+});
+document.addEventListener("touchend",()=>{ prevTouch = null; });
+
+// Simple climbing detection
+function checkClimb(){
+  for(let obj of climbables){
+    if(player.position.distanceTo(obj.position)<2){
+      return obj;
+    }
+  }
+  return null;
+}
+
+// “It” tagging system
+let isIt = true; // single player demo
+let color = isIt ? 0xff0000 : 0x0000ff;
+
+// Animate
+function animate(){
+  renderer.setAnimationLoop(()=>{
+    let climbObj = checkClimb();
+    if(climbObj){
+      velocity.multiplyScalar(0.5);
+    } else {
+      velocity.y -= 0.01; // gravity
+    }
+
+    velocity.multiplyScalar(0.9);
+    player.position.add(velocity);
+
+    // Floor collision
+    if(player.position.y<1.6){
+      player.position.y=1.6;
+      velocity.y=0;
+    }
+
+    // Arms follow camera
+    leftArm.position.copy(camera.position).add(new THREE.Vector3(-0.3,-0.3,-0.5));
+    rightArm.position.copy(camera.position).add(new THREE.Vector3(0.3,-0.3,-0.5));
+
+    renderer.render(scene,camera);
+  });
+}
+animate();
+
+// Resize
+window.addEventListener("resize",()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
